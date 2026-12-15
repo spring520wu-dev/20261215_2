@@ -1,0 +1,127 @@
+<!DOCTYPE html>
+<html lang="zh-TW">
+<head>
+  <meta charset="UTF-8" />
+  <!-- 鎖定手機縮放，避免連點方向鍵時畫面放大 -->
+  <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no" />
+  <title>3D 奇幻小鎮與電玩店大冒險</title>
+  <style>
+    * { box-sizing: border-box; user-select: none; -webkit-user-select: none; }
+    body, html { margin: 0; padding: 0; width: 100%; height: 100%; overflow: hidden; font-family: "Microsoft JhengHei", sans-serif; background: #1a1a2e; }
+    
+    /* Three.js 畫布容器 */
+    #three-container { width: 100%; height: 100%; display: block; }
+
+    /* 顶部操作提示列 */
+    #top-hud {
+      position: fixed; top: 12px; left: 50%; transform: translateX(-50%);
+      background: rgba(0, 0, 0, 0.65); color: #fff; padding: 8px 18px;
+      border-radius: 20px; font-size: 14px; pointer-events: none; z-index: 10;
+      border: 1px solid rgba(255, 255, 255, 0.25); white-space: nowrap;
+    }
+
+    /* 靠近電玩店門口的互動提示 */
+    #door-prompt {
+      position: fixed; top: 22%; left: 50%; transform: translate(-50%, -50%);
+      background: rgba(255, 215, 0, 0.95); color: #111; font-weight: bold;
+      padding: 12px 24px; border-radius: 12px; font-size: 18px;
+      box-shadow: 0 4px 15px rgba(0,0,0,0.4); display: none; z-index: 15;
+      animation: bounce 0.8s infinite alternate;
+    }
+    @keyframes bounce { from { transform: translate(-50%, -50%); } to { transform: translate(-50%, -62%); } }
+
+    /* 通關回到小鎮的成績結算看板 */
+    #result-banner {
+      position: fixed; top: 18%; left: 50%; transform: translateX(-50%);
+      background: linear-gradient(135deg, #16213e, #0f3460); color: #fff;
+      border: 3px solid #e94560; border-radius: 16px; padding: 18px 28px;
+      text-align: center; box-shadow: 0 8px 25px rgba(0,0,0,0.6);
+      display: none; z-index: 20; min-width: 260px;
+    }
+    #result-banner h2 { margin: 0 0 8px; color: #ffd700; font-size: 22px; }
+    #result-banner p { margin: 4px 0 12px; font-size: 18px; }
+    #close-banner-btn {
+      background: #e94560; color: #fff; border: none; padding: 8px 20px;
+      border-radius: 8px; font-size: 15px; font-weight: bold; cursor: pointer;
+    }
+
+    /* 手機與平板虛擬控制區（電腦版也可直接點擊測試） */
+    #mobile-controls {
+      position: fixed; bottom: 20px; left: 0; width: 100%;
+      display: flex; justify-content: space-between; align-items: flex-end;
+      padding: 0 24px; pointer-events: none; z-index: 15;
+    }
+    .dpad {
+      display: grid; grid-template-columns: repeat(3, 56px); grid-template-rows: repeat(2, 56px);
+      gap: 6px; pointer-events: auto;
+    }
+    .ctrl-btn {
+      background: rgba(255, 255, 255, 0.25); backdrop-filter: blur(4px);
+      border: 2px solid rgba(255, 255, 255, 0.6); border-radius: 14px;
+      color: #fff; font-size: 20px; font-weight: bold;
+      display: flex; align-items: center; justify-content: center;
+      touch-action: manipulation; cursor: pointer;
+    }
+    .ctrl-btn:active, .ctrl-btn.active { background: rgba(255, 215, 0, 0.65); color: #000; }
+    #btn-up { grid-column: 2; grid-row: 1; }
+    #btn-left { grid-column: 1; grid-row: 2; }
+    #btn-down { grid-column: 2; grid-row: 2; }
+    #btn-right { grid-column: 3; grid-row: 2; }
+
+    /* 右下角開門互動按鈕 */
+    #btn-door {
+      width: 84px; height: 84px; border-radius: 50%; pointer-events: auto;
+      background: rgba(233, 69, 96, 0.75); border: 3px solid #fff;
+      color: #fff; font-size: 18px; font-weight: bold;
+      box-shadow: 0 4px 12px rgba(0,0,0,0.4); touch-action: manipulation;
+    }
+    #btn-door:active { transform: scale(0.94); background: #ff2e63; }
+
+    /* p5.js 電動玩具遊戲全螢幕視窗 */
+    #game-overlay {
+      position: fixed; top: 0; left: 0; width: 100%; height: 100%;
+      background: #000; display: none; z-index: 50;
+    }
+    #game-frame { width: 100%; height: 100%; border: none; }
+  </style>
+</head>
+<body>
+
+  <!-- Three.js 3D 畫布 -->
+  <div id="three-container"></div>
+
+  <!-- 頂部操作說明 -->
+  <div id="top-hud">電腦：方向鍵 / WASD 移動，E 或空白鍵開門 ｜ 手機：使用下方按鈕</div>
+
+  <!-- 門口互動提示 -->
+  <div id="door-prompt">🚪 按下「開門」進入電玩店！</div>
+
+  <!-- 闖關完成回小鎮的結算提示 -->
+  <div id="result-banner">
+    <h2>🎉 闖關完成！</h2>
+    <p id="result-score-text">本次得分：0 分</p>
+    <button id="close-banner-btn">繼續逛小鎮</button>
+  </div>
+
+  <!-- 手機版方向鍵與開門鍵 -->
+  <div id="mobile-controls">
+    <div class="dpad">
+      <button class="ctrl-btn" id="btn-up">▲</button>
+      <button class="ctrl-btn" id="btn-left">◀</button>
+      <button class="ctrl-btn" id="btn-down">▼</button>
+      <button class="ctrl-btn" id="btn-right">▶</button>
+    </div>
+    <button class="ctrl-btn" id="btn-door">開門</button>
+  </div>
+
+  <!-- 載入 game/index.html 的容器 -->
+  <div id="game-overlay">
+    <iframe id="game-frame" src=""></iframe>
+  </div>
+
+  <!-- 引入 Three.js CDN -->
+  <script src="https://cdnjs.cloudflare.com/ajax/libs/three.js/r128/three.min.js"></script>
+  <!-- 引入主程式 -->
+  <script src="main.js"></script>
+</body>
+</html>
